@@ -6487,28 +6487,26 @@
   }
   // ---------------------------------------------------------------- background
   // A page nobody is looking at shouldn't keep a CPU core (and the audio thread) busy. Hidden tabs already
-  // get no animation frames, but the music's oscillators and echo loop run on regardless, and a window that is
-  // merely covered or unfocused keeps animating at full rate. So: leaving the page pauses a game in progress
-  // (the usual pause screen) and suspends the audio; while unfocused, the title film and menus draw at 10 fps.
+  // get no animation frames, but the music's oscillators and echo loop run on regardless. So hiding the tab
+  // pauses a game in progress (the usual pause screen) and suspends the audio; showing it resumes the audio.
+  // A window that is merely unfocused keeps playing, but the title film and menus there draw at 10 fps.
   let unfocused = false, audioParked = false, lastFrameAt = 0;
-  function toBackground() {
-    unfocused = true;
-    if (state && state.running && !state.demo && !paused) pauseGame();
-    const a = Audio.ctx(); if (a && a.state === "running") { a.suspend(); audioParked = true; }
-  }
-  function toForeground() {
-    unfocused = false;
-    const a = Audio.ctx(); if (audioParked && a) a.resume(); audioParked = false;
-  }
   if (typeof document !== "undefined" && document.addEventListener) {
-    document.addEventListener("visibilitychange", () => { if (document.hidden) toBackground(); else if (!document.hasFocus || document.hasFocus()) toForeground(); });
-    window.addEventListener("blur", toBackground);
-    window.addEventListener("focus", toForeground);
-    window.addEventListener("pointerdown", () => { if (unfocused) toForeground(); }, true); // a tap always counts as being back
+    document.addEventListener("visibilitychange", () => {
+      const a = Audio.ctx();
+      if (document.hidden) {
+        if (state && state.running && !state.demo && !paused) pauseGame();
+        if (a && a.state === "running") { a.suspend(); audioParked = true; }
+      } else if (audioParked) { if (a) a.resume(); audioParked = false; }
+    });
+    window.addEventListener("blur", () => { unfocused = true; });
+    window.addEventListener("focus", () => { unfocused = false; });
+    window.addEventListener("pointerdown", () => { unfocused = false; }, true); // a tap always counts as being back
   }
   let last = 0;
   function frame(now) {
-    if (unfocused && now - lastFrameAt < 95) { requestAnimationFrame(frame); return; }
+    const playing = state && state.running && !state.demo && !paused;
+    if (unfocused && !playing && now - lastFrameAt < 95) { requestAnimationFrame(frame); return; }
     lastFrameAt = now;
     resizeCanvas();
     const dt = last ? Math.min((now-last)/1000, 0.05) : 0; last = now;
